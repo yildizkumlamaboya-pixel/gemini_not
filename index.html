@@ -2531,13 +2531,52 @@ window.nativeBack=()=>{for(const id of['mTplEd','mTpls'])if($(id).classList.cont
 function HAS_FOLDER(){return typeof window.Android!=='undefined'&&typeof Android.pickFolder==='function'}
 var bkTimer,snapTimer;
 function afterChange(){
+  clearTimeout(asiTimer);asiTimer=setTimeout(asistanVer,3000);
   driveSoon();
   if(HAS_FOLDER()&&Android.folderName()){clearTimeout(bkTimer);bkTimer=setTimeout(()=>folderBackup(false),2500)}
   else if(!HAS_FOLDER()&&WFS&&WFS.on){clearTimeout(bkTimer);wPend=true;bkTimer=setTimeout(()=>{wPend=false;webBackup(false)},1200)}
   if(typeof window.Android!=='undefined'&&typeof Android.saveSnapshot==='function'){clearTimeout(snapTimer);snapTimer=setTimeout(pushSnapshot,3000)}
 }
+// ================= ASİSTAN BAĞLANTISI (telefon asistanı uygulaması, aynı yedek klasörü üzerinden) =================
+// asistan-gelen.json: Asistan yazar, buradan okunur. asistan-not.json: buradan yazılır, Asistan okur. Parola kasası ve günlük bu dosyalara girmez.
+var asiTimer,asiSon='';
+const asiVar=()=>!window.CAMONLY&&HAS_FOLDER()&&!!Android.folderName();
+function asistanAl(){
+  if(!asiVar())return;
+  let l;try{l=JSON.parse(Android.readText('asistan-gelen.json')||'').liste}catch{return}
+  if(!Array.isArray(l))return;
+  const al=LS.get('na_asistan',[]),var_=new Set(al);let nn=0,nt=0,nb=0;
+  for(const x of l){
+    if(!x||!x.id||var_.has(x.id))continue;
+    var_.add(x.id);al.push(x.id);
+    const m=String(x.metin||'').trim(),ts=+x.ts||Date.now();
+    if(x.tur==='bitir'){const t=tasks.find(y=>y.id===x.hedef);if(t&&!t.done){toggle(t.id);nb++}continue}
+    if(!m)continue;
+    if(x.tur==='gorev'){tasks.push({id:uid(),title:m,note:'',due:x.due||'',remind:'',priority:'orta',repeat:'',done:false,notified:false,created:ts,src:'manual',via:'voice',asi:x.id});nt++}
+    else{notes.push({id:uid(),title:(x.kim?x.kim+': ':'')+(m.split(/[.\n]/)[0].slice(0,50)||'Not'),body:m,tags:x.etiket?[x.etiket]:[],pinned:false,created:ts,updated:ts,src:'manual',via:'voice',asi:x.id});nn++}
+  }
+  if(nn+nt+nb||al.length!==LS.get('na_asistan',[]).length)LS.set('na_asistan',al.slice(-600));
+  if(nn+nt+nb){save();renderAll();toastMsg('📥 Asistan\'dan: '+[nn?nn+' not':'',nt?nt+' görev':'',nb?nb+' görev tamamlandı':''].filter(Boolean).join(', '))}
+}
+function asistanVer(){
+  if(!asiVar())return;
+  try{
+    const ym=dayKey(Date.now()).slice(0,7),od=pays.flatMap(p=>payInst(p,ym,ymAdd(ym,1)).filter(i=>!isPaid(p,i.key)).map(i=>({b:p.title||'Ödeme',t:i.date,m:i.amount})));
+    payOverdue().forEach(r=>{if(r.date.slice(0,7)<ym)od.push({b:r.p.title||'Ödeme',t:r.date,m:r.amount})});
+    const d={v:1,gorevler:tasks.filter(t=>!t.done).map(t=>({id:t.id,b:t.title,d:t.due||'',o:t.priority||''})),
+      odemeler:od.sort((a,b)=>a.t.localeCompare(b.t)),
+      notlar:notes.filter(n=>!n.asi).sort((a,b)=>(b.updated||0)-(a.updated||0)).slice(0,500).map(n=>({b:n.title||'',y:String(n.body||'').slice(0,800),t:n.updated||n.created||0})),
+      alinan:LS.get('na_asistan',[])};
+    const js=JSON.stringify(d),bugun=dayKey(Date.now());
+    if(js+bugun===asiSon)return;
+    if(Android.writeText('asistan-not.json',JSON.stringify({...d,at:Date.now()})))asiSon=js+bugun;
+  }catch(e){}
+}
+function asistanEs(){asistanAl();clearTimeout(asiTimer);asiTimer=setTimeout(asistanVer,1500)}
+setTimeout(asistanEs,2500);
+document.addEventListener('visibilitychange',()=>{if(!document.hidden)setTimeout(asistanEs,700)});
 function pickFolder(){if(!HAS_FOLDER()){if(WEB_FS())return webPick();toastMsg('Klasöre otomatik yedek Chrome / Edge ya da uygulamada çalışır');return}Android.pickFolder()}
-window.onFolderPicked=()=>{LS.set('na_bk_photos',{});renderBackup();folderBackup(true)};
+window.onFolderPicked=()=>{LS.set('na_bk_photos',{});renderBackup();folderBackup(true);asiSon='';asistanEs()};
 const slug=s=>String(s||'').toLocaleLowerCase('tr').replace(/[çğıöşü]/g,c=>({ç:'c',ğ:'g',ı:'i',ö:'o',ş:'s',ü:'u'}[c])).replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'').slice(0,30)||'foto';
 var bkBusy=false;
 async function folderBackup(manual){
