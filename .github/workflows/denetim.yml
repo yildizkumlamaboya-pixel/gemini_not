@@ -1,0 +1,11 @@
+name: Onbellek denetimi
+on: { push: { branches: [onbellek-denetim] } }
+permissions: { contents: read }
+jobs:
+  y:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/cache/restore@v4
+        id: k
+        with: { path: android/ci.keystore, key: notasistani-ci-keystore-v1, lookup-only: true }
+      - run: echo "ONBELLEK=${{ steps.k.outputs.cache-hit }} eslesen=${{ steps.k.outputs.cache-matched-key }}"
